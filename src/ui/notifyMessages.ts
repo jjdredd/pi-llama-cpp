@@ -271,3 +271,37 @@ export const skipThinkingSuccess = (): string =>
  */
 export const skipThinkingFail = (message: string): string =>
   logInfo(`Thinking couldn't be skipped: ${message}`);
+
+/**
+ * Notice shown when `/models current` finds no loading or loaded model.
+ */
+export const noCurrentModel = (): string =>
+  logInfo(`No loading or loaded llama.cpp model found.`);
+
+/**
+ * Error shown when the selected model is not registered with Pi.
+ */
+export const modelNotRegistered = (name: string): string =>
+  logInfo(
+    `Model '${name}' is not registered in Pi.`,
+    `Run '/models' to refresh the provider list.`,
+  );
+
+/**
+ * Error shown when Pi refuses the model switch (for example, no API key).
+ */
+export const currentModelSwitchFailed = (name: string): string =>
+  logInfo(`Could not switch to '${name}'.`);
+
+/**
+ * Notice shown when Pi clamps the thinking level for the new model.
+ */
+export const thinkingLevelAdjusted = (
+  name: string,
+  before: string,
+  after: string,
+): string =>
+  logInfo(
+    `Thinking level adjusted from ${before} to ${after} for '${name}'.`,
+    `The new model does not support the previous level.`,
+  );

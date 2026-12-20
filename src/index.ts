@@ -11,6 +11,7 @@ import { PROVIDER_NAME } from "./constants";
 import { ModelSelectEvent } from "./interfaces/events";
 import { CommandManager } from "./managers/command";
 import { EventManager } from "./managers/events";
+import { CurrentModelSwitcher } from "./managers/currentModelSwitcher";
 import { InflightTracker } from "./managers/inflightTracker";
 import { CompletionTracker } from "./managers/completionTracker";
 import { ServerFactory } from "./servers/serverFactory";
@@ -29,11 +30,16 @@ export default async function (pi: ExtensionAPI) {
     inflightTracker,
     completionTracker,
   );
+  const currentModelSwitcher = new CurrentModelSwitcher(
+    serverManager,
+    eventManager,
+  );
   const commandManager = new CommandManager(
     serverManager,
     settings,
     eventManager,
     completionTracker,
+    currentModelSwitcher,
   );
 
   // Register providers once at startup

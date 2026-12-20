@@ -416,6 +416,7 @@ You can also store a variable in `~/.pi/agent/auth.json` (the same place as an A
 | Command             | Description                                                                               |
 | ------------------- | ----------------------------------------------------------------------------------------- |
 | `/models`           | Browse your models with live status. Select a model to load, switch, or unload it.        |
+| `/models current`   | Switch Pi to the llama.cpp model that is currently loading or loaded.                     |
 | `/models info`      | Show detailed information for all available models at once.                               |
 | `/models unload`    | Unload all loaded models. Single/legacy servers are skipped.                              |
 | `/models reload`    | Reload all loaded and sleeping models (unload → load). Single/legacy servers are skipped. |
@@ -704,6 +705,12 @@ When you switch models via Pi's model picker (instead of using the `/models` com
 This keeps the server in sync with the active model in Pi, regardless of how the switch was initiated — you don't need to manually load models before using them.
 
 You can disable this behavior by setting `reactToModelSelect` to `false` in `llamaSettings`.
+
+### Switch to the Current Model
+
+`/models current` rescans configured servers, polls their `/v1/models` status, and switches Pi to a model that is `loading`, `downloading`, `loaded`, or `sleeping`. A loading model wins over an already loaded one; within the same category, the last model found wins (llama.cpp does not expose a load timestamp, so scan order is the closest proxy for "newest"). If no model matches, the command notifies you and does nothing.
+
+Pi clamps your thinking level to what the new model supports; the extension only notifies you if the level changes. The internally triggered switch does not re-run the `model_select` auto-load, and the command works without SSE.
 
 > **Note:** If you switch sessions while a model load is in-flight, a confirmation dialog asks whether to switch anyway. Choosing "no" (or pressing Esc) keeps the current session; choosing "yes" proceeds and stops the in-flight load's progress notifications. Headless runs never prompt, so the switch proceeds without blocking. Use `/models` in the new session to verify the model status.
 

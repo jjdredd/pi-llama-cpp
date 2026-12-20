@@ -29,6 +29,24 @@ export class EventManager {
   /** Per-load stop fns; invoked when a session switch will proceed. */
   private readonly loadCleanups = new Set<() => void>();
 
+  /** Set while an internal switch is being applied, so the resulting
+   * model_select event does not auto-load the model we just switched to. */
+  private suppressNextModelSelect = false;
+
+  /**
+   * Suppresses the auto-load reaction for the next model_select event.
+   * Call {@link clearModelSelectSuppression} afterwards to avoid leaving
+   * a stale guard when Pi does not emit the event (e.g. auth failure).
+   */
+  suppressModelSelectOnce(): void {
+    this.suppressNextModelSelect = true;
+  }
+
+  /** Clears the one-shot model_select suppression guard. */
+  clearModelSelectSuppression(): void {
+    this.suppressNextModelSelect = false;
+  }
+
   constructor(
     private readonly serverManager: ServerManager,
     private readonly settings: SettingsService,
@@ -48,6 +66,13 @@ export class EventManager {
     ctx: ExtensionContext,
     pi: ExtensionAPI,
   ) {
+    // Consume the one-shot guard before any async work, so an internally
+    // triggered switch cannot auto-load the model again.
+    if (this.suppressNextModelSelect) {
+      this.suppressNextModelSelect = false;
+      return;
+    }
+
     // Check if the model_select event should be used
     if (!(await this.settings.resolveReactToModelSelect())) return;
 

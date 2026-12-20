@@ -6,6 +6,7 @@ import { Action } from "../../src/enums/action";
 import { ServerStatus } from "../../src/enums/serverStatus";
 import { CommandManager } from "../../src/managers/command";
 import { EventManager } from "../../src/managers/events";
+import type { CurrentModelSwitcher } from "../../src/managers/currentModelSwitcher";
 import { CompletionTracker } from "../../src/managers/completionTracker";
 import { ServerManager } from "../../src/managers/server";
 import type { SettingsService } from "../../src/settings/settings";
@@ -80,8 +81,9 @@ describe("CommandManager", () => {
   describe("getArgumentCompletions", () => {
     it("should provide completions for /models", () => {
       const completions = commandManager.getArgumentCompletions("");
-      expect(completions).toHaveLength(7);
+      expect(completions).toHaveLength(8);
       expect(completions?.map((c) => c.value)).toEqual([
+        "current",
         "info",
         "unload",
         "reload",
@@ -98,6 +100,11 @@ describe("CommandManager", () => {
       expect(completions?.[0].value).toBe("unload");
     });
 
+    it("should complete the current subcommand", () => {
+      const completions = commandManager.getArgumentCompletions("cur");
+      expect(completions?.map((c) => c.value)).toEqual(["current"]);
+    });
+
     it("should return null when no completions match", () => {
       const completions = commandManager.getArgumentCompletions("zzz");
       expect(completions).toBeNull();
@@ -110,6 +117,24 @@ describe("CommandManager", () => {
   });
 
   describe("handleCommand", () => {
+    it("should switch to the current model when args is 'current'", async () => {
+      const switcher = {
+        switchToCurrent: vi.fn(),
+      } as unknown as CurrentModelSwitcher;
+      const cmd = new CommandManager(
+        serverManager,
+        settingsStub,
+        eventManager,
+        new CompletionTracker(),
+        switcher,
+      );
+      const ctx = createMockCtx(() => null);
+
+      await cmd.handleCommand("current", ctx, mockPi);
+
+      expect(switcher.switchToCurrent).toHaveBeenCalledWith(ctx, mockPi);
+    });
+
     it("should unload all models when args is 'unload'", async () => {
       const model1 = createMockModel("model-1");
       const model2 = createMockModel("model-2");

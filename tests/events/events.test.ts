@@ -401,6 +401,21 @@ describe("EventManager.onModelSelect", () => {
     );
   });
 
+  it("should skip the auto-load for an internally triggered switch", async () => {
+    const server = createMockServer({
+      models: ["model-a"].map((id) => createMockModel(id)),
+    });
+    const eventManager = createEventManager(server);
+    const ctx = createMockCtx();
+    const event = createModelSelectEvent(server.providerId, "model-a");
+
+    eventManager.suppressModelSelectOnce();
+    await eventManager.onModelSelect(event, ctx, mockPi);
+
+    expect(settingsStub.resolveReactToModelSelect).not.toHaveBeenCalled();
+    expect(ctx.ui.notify).not.toHaveBeenCalled();
+  });
+
   it("should return early when reactToModelSelect is false", async () => {
     vi.mocked(settingsStub.resolveReactToModelSelect).mockResolvedValue(false);
 

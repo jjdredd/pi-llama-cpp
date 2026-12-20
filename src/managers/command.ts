@@ -12,6 +12,7 @@ import { ServersMenu } from "./menus/servers";
 import { OverridesMenu } from "./menus/overrides";
 import { RushMenu } from "./menus/rush";
 import { EventManager } from "./events";
+import { CurrentModelSwitcher } from "./currentModelSwitcher";
 import { ServerManager } from "./server";
 import type { CompletionTracker } from "./completionTracker";
 import type { SettingsService } from "../settings/settings";
@@ -22,6 +23,11 @@ import type { SettingsService } from "../settings/settings";
  * table on every keystroke.
  */
 const ARGUMENT_COMPLETIONS: AutocompleteItem[] = [
+  {
+    value: "current",
+    label: "current",
+    description: "Switch to the currently loading or loaded model",
+  },
   {
     value: "info",
     label: "info",
@@ -68,13 +74,18 @@ export class CommandManager {
   private readonly serversMenu: ServersMenu;
   private readonly overridesMenu: OverridesMenu;
   private readonly modelsMenu: ModelsMenu;
+  private readonly currentModelSwitcher: CurrentModelSwitcher;
 
   constructor(
     serverManager: ServerManager,
     settings: SettingsService,
     eventManager: EventManager,
     completionTracker: CompletionTracker,
+    currentModelSwitcher?: CurrentModelSwitcher,
   ) {
+    this.currentModelSwitcher =
+      currentModelSwitcher ??
+      new CurrentModelSwitcher(serverManager, eventManager);
     this.infoMenu = new InfoMenu(serverManager);
     this.unloadMenu = new UnloadMenu(serverManager);
     this.reloadMenu = new ReloadMenu(serverManager, eventManager);
@@ -111,6 +122,8 @@ export class CommandManager {
     pi: ExtensionAPI,
   ) {
     switch (args) {
+      case "current":
+        return this.currentModelSwitcher.switchToCurrent(ctx, pi);
       case "info":
         return this.infoMenu.show(ctx, pi);
       case "unload":
