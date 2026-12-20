@@ -7,18 +7,24 @@ import {
 import { ProgressEstimator } from "../../src/utils/progress";
 
 describe("formatProgressBar", () => {
-  it("renders empty, full, and fractional bars", () => {
+  it("renders empty, full, and shaded-transition bars", () => {
     expect(formatProgressBar(0)).toBe("░".repeat(20));
     expect(formatProgressBar(100)).toBe("█".repeat(20));
     expect(formatProgressBar(50)).toBe("█".repeat(10) + "░".repeat(10));
-    // 67% of 20 cells = 13.4 cells => 13 full blocks + 3/8 block + 6 empty.
-    expect(formatProgressBar(67)).toBe("█".repeat(13) + "▍" + "░".repeat(6));
+    // 67% of 20 cells = 13.4 cells => 13 full blocks + 3/8 shade (▒) + 6 empty.
+    expect(formatProgressBar(67)).toBe("█".repeat(13) + "▒" + "░".repeat(6));
+    // 99% => 19 full blocks + 7/8 shade (▓), still exactly 20 cells.
+    expect(formatProgressBar(99)).toBe("█".repeat(19) + "▓");
+    // 1% => the lightest shade, indistinguishable from the empty track.
+    expect(formatProgressBar(1)).toBe("░".repeat(20));
   });
 
   it("always renders exactly the requested width", () => {
     for (const value of [0, 1, 37, 50, 67, 99, 100]) {
       expect(formatProgressBar(value, 12)).toHaveLength(12);
     }
+    expect(formatProgressBar(50, 1)).toBe("▒");
+    expect(formatProgressBar(50, 0)).toBe("");
   });
 
   it("clamps out-of-range and non-finite percentages", () => {
@@ -53,7 +59,7 @@ describe("loadingModelProgress", () => {
 
   it("omits the stage and uses a placeholder ETA when unknown", () => {
     expect(loadingModelProgress("model-b", 67)).toBe(
-      `Loading model-b... ${"█".repeat(13)}▍${"░".repeat(6)} 67% · ETA --`,
+      `Loading model-b... ${"█".repeat(13)}▒${"░".repeat(6)} 67% · ETA --`,
     );
   });
 });

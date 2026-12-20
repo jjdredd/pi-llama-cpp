@@ -106,11 +106,17 @@ export const providerUnreachable = (url: string): string =>
 export const logInfo = (...lines: string[]): string => lines.join("\n");
 
 const BAR_WIDTH = 20;
-/** Fractional block glyphs, eighths of a cell from 1/8 to 7/8. */
-const PARTIAL_BLOCKS = ["▏", "▎", "▍", "▌", "▋", "▊", "▉"];
+/**
+ * Full-width shade glyphs for the transition cell, ordered lightest to
+ * darkest: ░ (25%), ▒ (50%), ▓ (75%). Unlike the left-aligned fractional
+ * blocks (▏…▉), these fill the whole cell, so no blank gap can appear
+ * between the completed and pending parts of the bar.
+ */
+const SHADE_BLOCKS = ["░", "▒", "▓"];
 
 /**
- * Renders a unicode progress bar with a fractional last cell.
+ * Renders a fixed-width unicode progress bar with a shaded transition cell.
+ * The total number of cells is always `width`, including the transition cell.
  *
  * @param percentage Progress percentage (0-100).
  * @param width Number of cells in the bar.
@@ -124,9 +130,16 @@ export const formatProgressBar = (
     ? Math.max(0, Math.min(100, percentage))
     : 0;
   const exact = (value / 100) * width;
-  const full = Math.floor(exact);
-  const eighths = Math.round((exact - full) * 8);
-  const partial = eighths > 0 ? PARTIAL_BLOCKS[eighths - 1] : "";
+  let full = Math.floor(exact);
+  let eighths = Math.round((exact - full) * 8);
+  // Rounding can carry the fractional part into a whole extra cell.
+  if (eighths === 8) {
+    full += 1;
+    eighths = 0;
+  }
+  // 1-2/8 → ░, 3-5/8 → ▒, 6-7/8 → ▓.
+  const partial =
+    eighths > 0 ? SHADE_BLOCKS[eighths <= 2 ? 0 : eighths <= 5 ? 1 : 2] : "";
   const empty = Math.max(0, width - full - (partial ? 1 : 0));
   return "█".repeat(full) + partial + "░".repeat(empty);
 };
