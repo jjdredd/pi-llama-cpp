@@ -834,9 +834,58 @@ describe("loadWithFeedback SSE progress with stage", () => {
     );
 
     expect(ctx.ui.notify).toHaveBeenCalledWith(
-      "Loading model-b... [50% (text_model)]",
+      `Loading model-b... ${"█".repeat(10)}${"░".repeat(10)} 50% (text_model) · ETA --`,
       "info",
     );
+  });
+
+  it("should include an ETA derived from elapsed time and percentage", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(settingsStub.resolveAutoloadOnMessage).mockResolvedValue(true);
+      vi.mocked(settingsStub.resolveEnableSSE).mockResolvedValue(true);
+      vi.mocked(settingsStub.resolvePollingInterval).mockResolvedValue(500);
+
+      const server = createTestServer(defaultBaseUrl(), [
+        createMockModel("model-b", {
+          getStatus: vi.fn().mockResolvedValue(Status.UNLOADED),
+          load: vi
+            .fn()
+            .mockImplementation(() => new Promise((r) => setTimeout(r, 20000))),
+        }),
+      ]);
+      vi.spyOn(server.sse!, "probeSSE").mockResolvedValue(true);
+      let progressCallback:
+        ((percentage: number, stage: string) => void) | null = null;
+      vi.spyOn(server.sse!, "subscribeToProgress").mockImplementation(
+        (_modelId, callback) => {
+          progressCallback = callback;
+          return () => {};
+        },
+      );
+
+      const eventManager = createEventManager(server);
+      const ctx = createMockCtx();
+      const run = eventManager.onBeforeProviderRequest(
+        createBeforeProviderRequestEvent(createPayload("model-b")),
+        ctx,
+        mockPi,
+      );
+
+      // Ten seconds to reach 50% => ten more seconds remaining.
+      await vi.advanceTimersByTimeAsync(10000);
+      progressCallback!(50, "text_model");
+
+      expect(ctx.ui.notify).toHaveBeenCalledWith(
+        `Loading model-b... ${"█".repeat(10)}${"░".repeat(10)} 50% (text_model) · ETA ~10s`,
+        "info",
+      );
+
+      await vi.advanceTimersByTimeAsync(10000);
+      await run;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("should stop the heartbeat after the first progress event", async () => {
@@ -857,8 +906,7 @@ describe("loadWithFeedback SSE progress with stage", () => {
       ]);
       vi.spyOn(server.sse!, "probeSSE").mockResolvedValue(true);
       let progressCallback:
-        | ((percentage: number, stage: string) => void)
-        | null = null;
+        ((percentage: number, stage: string) => void) | null = null;
       vi.spyOn(server.sse!, "subscribeToProgress").mockImplementation(
         (_modelId, callback) => {
           progressCallback = callback;
@@ -890,7 +938,7 @@ describe("loadWithFeedback SSE progress with stage", () => {
       await vi.advanceTimersByTimeAsync(2000);
       const notify = ctx.ui.notify as ReturnType<typeof vi.fn>;
       expect(notify).toHaveBeenCalledWith(
-        "Loading model-b... [50% (text_model)]",
+        `Loading model-b... ${"█".repeat(10)}${"░".repeat(10)} 50% (text_model) · ETA ~1s`,
         "info",
       );
       expect(

@@ -105,6 +105,48 @@ export const providerUnreachable = (url: string): string =>
  */
 export const logInfo = (...lines: string[]): string => lines.join("\n");
 
+const BAR_WIDTH = 20;
+/** Fractional block glyphs, eighths of a cell from 1/8 to 7/8. */
+const PARTIAL_BLOCKS = ["▏", "▎", "▍", "▌", "▋", "▊", "▉"];
+
+/**
+ * Renders a unicode progress bar with a fractional last cell.
+ *
+ * @param percentage Progress percentage (0-100).
+ * @param width Number of cells in the bar.
+ */
+export const formatProgressBar = (
+  percentage: number,
+  width = BAR_WIDTH,
+): string => {
+  if (width <= 0) return "";
+  const value = Number.isFinite(percentage)
+    ? Math.max(0, Math.min(100, percentage))
+    : 0;
+  const exact = (value / 100) * width;
+  const full = Math.floor(exact);
+  const eighths = Math.round((exact - full) * 8);
+  const partial = eighths > 0 ? PARTIAL_BLOCKS[eighths - 1] : "";
+  const empty = Math.max(0, width - full - (partial ? 1 : 0));
+  return "█".repeat(full) + partial + "░".repeat(empty);
+};
+
+/**
+ * Formats an estimated time remaining as a compact human-readable string.
+ *
+ * @param seconds Estimated seconds left, or null when unknown.
+ */
+export const formatEta = (seconds: number | null | undefined): string => {
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0)
+    return "ETA --";
+  const total = Math.ceil(seconds);
+  if (total < 60) return `ETA ~${total}s`;
+  const minutes = Math.floor(total / 60);
+  if (minutes < 60) return `ETA ~${minutes}m ${total % 60}s`;
+  const hours = Math.floor(minutes / 60);
+  return `ETA ~${hours}h ${minutes % 60}m`;
+};
+
 /**
  * Generates an info message when a model starts unloading.
  *
@@ -135,14 +177,23 @@ export const loadingModelPolling = (name: string, elapsed: number): string =>
  *
  * @param name The name of the model being loaded.
  * @param percentage The loading progress percentage.
- * @param stage Optional stage description (e.g. "loading", "ready").
+ * @param stage Optional stage description (e.g. "text_model", "downloading").
+ * @param etaSeconds Estimated seconds left, or null when unknown.
  */
 export const loadingModelProgress = (
   name: string,
   percentage: number,
   stage?: string,
-): string =>
-  logInfo(`Loading ${name}... [${percentage}%${stage ? ` (${stage})` : ""}]`);
+  etaSeconds?: number | null,
+): string => {
+  const value = Number.isFinite(percentage)
+    ? Math.max(0, Math.min(100, percentage))
+    : 0;
+  return logInfo(
+    `Loading ${name}... ${formatProgressBar(value)} ${Math.round(value)}%` +
+      `${stage ? ` (${stage})` : ""} · ${formatEta(etaSeconds)}`,
+  );
+};
 
 /**
  * Generates an info message when a model is ready.

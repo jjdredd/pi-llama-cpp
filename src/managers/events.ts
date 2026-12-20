@@ -23,6 +23,7 @@ import type { SettingsService } from "../settings/settings";
 import { Model } from "../models/model";
 import { ServerManager } from "./server";
 import { InflightTracker } from "./inflightTracker";
+import { ProgressEstimator } from "../utils/progress";
 
 export class EventManager {
   /** Per-load stop fns; invoked when a session switch will proceed. */
@@ -373,6 +374,7 @@ export class EventManager {
     // event — percentages take over, so the two never interleave. Without
     // SSE it is the only feedback and runs for the whole load.
     const startedAt = Date.now();
+    const estimator = new ProgressEstimator(startedAt);
     const startHeartbeat = () => {
       stopHeartbeat();
       heartbeat = setInterval(() => {
@@ -403,8 +405,9 @@ export class EventManager {
           (percentage, stage) => {
             if (stopped) return;
             stopHeartbeat();
+            const eta = estimator.update(percentage);
             ctx.ui.notify(
-              loadingModelProgress(model.name, percentage, stage),
+              loadingModelProgress(model.name, percentage, stage, eta),
               "info",
             );
           },
