@@ -2,6 +2,7 @@ import type { ServerSettingsResolver } from "../interfaces/server";
 import { ApiClient } from "../api/client";
 import { SSEConnection } from "./connection";
 import {
+  DownloadFileProgress,
   DownloadProgressData,
   ProgressData,
   SSECallback,
@@ -159,11 +160,24 @@ export class LlamaServerChannel {
           totalToDownload = 0;
         }
       } else if (event.event === SSEEventType.download_progress && event.data) {
-        const downloadData = event.data as DownloadProgressData;
+        const downloadData = event.data as unknown as DownloadProgressData;
+        // llama-server wraps the counters in `progress`; also accept the
+        // flat URL map shown in older server docs.
+        const files =
+          downloadData.progress ??
+          (downloadData as unknown as Record<string, DownloadFileProgress>);
+        if (!files || typeof files !== "object") return;
+
         totalDownloaded = 0;
         totalToDownload = 0;
 
-        for (const urlData of Object.values(downloadData)) {
+        for (const urlData of Object.values(files)) {
+          if (
+            !urlData ||
+            typeof urlData.done !== "number" ||
+            typeof urlData.total !== "number"
+          )
+            continue;
           totalDownloaded += urlData.done;
           totalToDownload += urlData.total;
         }

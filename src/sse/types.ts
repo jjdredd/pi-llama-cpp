@@ -40,14 +40,21 @@ export interface StatusChangeData {
   progress?: ProgressData;
 }
 
+/** Byte counters for one file in a download. */
+export interface DownloadFileProgress {
+  done: number;
+  total: number;
+}
+
 /**
- * Data payload for download_progress events
+ * Data payload for download_progress events.
+ *
+ * llama-server sends the per-file counters under a `progress` key:
+ * `{ progress: { "<url>": { done, total } } }`. A flat URL map is also
+ * accepted for compatibility with older/undocumented payloads.
  */
 export interface DownloadProgressData {
-  [url: string]: {
-    done: number;
-    total: number;
-  };
+  progress: Record<string, DownloadFileProgress>;
 }
 
 /**

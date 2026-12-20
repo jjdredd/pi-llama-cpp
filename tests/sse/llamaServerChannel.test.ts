@@ -32,6 +32,31 @@ const createChannel = (
   );
 };
 
+/**
+ * Feeds SSE events into a channel subscribed to "test-model", returning the
+ * channel and the spy passed to subscribeToProgress.
+ */
+const createProgressChannel = (
+  events: string[],
+): { channel: LlamaServerChannel; onProgress: ReturnType<typeof vi.fn> } => {
+  const sseData = events.map((event) => `data: ${event}\n`).join("");
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    body: new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(sseData));
+        controller.close();
+      },
+    }),
+    headers: { get: () => "text/event-stream" },
+  }) as typeof globalThis.fetch;
+
+  const channel = createChannel(5000, 1000, fetchMock);
+  const onProgress = vi.fn();
+  channel.subscribeToProgress("test-model", onProgress);
+  return { channel, onProgress };
+};
+
 describe("LlamaServerChannel subscribeToStatus", () => {
   it("should reject after the server's pollingTimeout, not the constant", async () => {
     vi.useFakeTimers();
@@ -222,36 +247,96 @@ describe("LlamaServerChannel subscribeToProgress", () => {
     vi.useRealTimers();
   });
 
-  it("should reset download tracking on loaded/failed status", async () => {
+  it("should emit aggregated download progress from llama-server's nested payload", async () => {
     vi.useFakeTimers();
-    const onProgress = vi.fn();
+    const { channel, onProgress } = createProgressChannel([
+      JSON.stringify({
+        event: "download_progress",
+        model: "test-model",
+        data: {
+          progress: {
+            "https://example.com/model.gguf": { done: 100, total: 200 },
+            "https://example.com/mmproj.gguf": { done: 100, total: 100 },
+          },
+        },
+      }),
+    ]);
 
-    const channel = createChannel(5000, 1000);
-    channel.subscribeToProgress("test-model", onProgress);
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(100);
 
+    // 200 done / 300 total across both files.
+    expect(onProgress).toHaveBeenCalledWith(67, "downloading");
+    channel.disconnect();
     vi.useRealTimers();
   });
 
-  it("should emit download progress percentage", async () => {
+  it("should accept a flat URL map for download progress", async () => {
     vi.useFakeTimers();
-    const onProgress = vi.fn();
+    const { channel, onProgress } = createProgressChannel([
+      JSON.stringify({
+        event: "download_progress",
+        model: "test-model",
+        data: { "https://example.com/model.gguf": { done: 1, total: 2 } },
+      }),
+    ]);
 
-    const channel = createChannel(5000, 1000);
-    channel.subscribeToProgress("test-model", onProgress);
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(100);
 
+    expect(onProgress).toHaveBeenCalledWith(50, "downloading");
+    channel.disconnect();
+    vi.useRealTimers();
+  });
+
+  it("should reset download tracking on loaded/failed status", async () => {
+    vi.useFakeTimers();
+    const { channel, onProgress } = createProgressChannel([
+      JSON.stringify({
+        event: "download_progress",
+        model: "test-model",
+        data: {
+          progress: {
+            "https://example.com/model.gguf": { done: 100, total: 200 },
+          },
+        },
+      }),
+      JSON.stringify({
+        event: "status_change",
+        model: "test-model",
+        data: { status: "loaded" },
+      }),
+      JSON.stringify({
+        event: "status_change",
+        model: "test-model",
+        data: { status: "failed" },
+      }),
+    ]);
+
+    await vi.advanceTimersByTimeAsync(100);
+
+    // Terminal status changes don't emit progress; the download totals are
+    // cleared so a later load can't inherit them.
+    expect(onProgress).toHaveBeenCalledTimes(1);
+    expect(onProgress).toHaveBeenCalledWith(50, "downloading");
+    channel.disconnect();
     vi.useRealTimers();
   });
 
   it("should not emit when total to download is zero", async () => {
     vi.useFakeTimers();
-    const onProgress = vi.fn();
+    const { channel, onProgress } = createProgressChannel([
+      JSON.stringify({
+        event: "download_progress",
+        model: "test-model",
+        data: {
+          progress: { "https://example.com/model.gguf": { done: 0, total: 0 } },
+        },
+      }),
+    ]);
 
-    const channel = createChannel(5000, 1000);
-    channel.subscribeToProgress("test-model", onProgress);
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(100);
 
+    expect(onProgress).not.toHaveBeenCalled();
+    channel.disconnect();
     vi.useRealTimers();
   });
 });
