@@ -711,7 +711,7 @@ You can disable this behavior by setting `reactToModelSelect` to `false` in `lla
 
 When you trigger a load, switch, or retry action, the extension uses SSE (Server-Sent Events) to receive real-time progress updates from the server. Until the first SSE event arrives, elapsed-time notifications are emitted every `pollingInterval` so the operation keeps showing activity. If SSE is not available, it falls back to polling (every **500 ms**, configurable via `pollingInterval`).
 
-Progress notifications render a unicode progress bar, the percentage, the current stage, and an estimated time remaining (ETA). The ETA is derived from the rate of progress and shows `ETA --` until the first usable sample; a backwards progress jump (for example, download giving way to load stages) restarts the estimate.
+Progress notifications render a unicode progress bar, the percentage, the current stage, and an estimated time remaining (ETA). Progress is per stage: each stage runs from 0% to 100%, and the ETA estimates the time left in the current stage. It shows `ETA --` at the start of each stage until the first usable sample, and is held through duplicate or slightly regressing samples rather than flashing. ETA values can jump or restart between stages.
 
 If loading takes longer than **60 seconds** (configurable via `pollingTimeout`), the operation times out with an error.
 

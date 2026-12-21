@@ -77,12 +77,68 @@ describe("ProgressEstimator", () => {
     expect(new ProgressEstimator(1000).update(50, 1000)).toBeNull();
   });
 
-  it("starts a new measurement window when progress goes backwards", () => {
+  it("holds the estimate through duplicate and slightly regressing samples", () => {
     const estimator = new ProgressEstimator(0);
-    expect(estimator.update(50, 10000)).toBeCloseTo(10);
-    expect(estimator.update(20, 11000)).toBeNull();
+    expect(
+      estimator.update(10, { now: 1000, stage: "text_model" }),
+    ).toBeCloseTo(9);
+    // Same percentage: hold the previous estimate, discounted by 200ms.
+    expect(
+      estimator.update(10, { now: 1200, stage: "text_model" }),
+    ).toBeCloseTo(8.8);
+    // 12% at 1.4s from the window start at 0% => 88/12 * 1.4s ≈ 10.27s.
+    expect(
+      estimator.update(12, { now: 1400, stage: "text_model" }),
+    ).toBeCloseTo(10.27, 2);
+    // A 1-point regression is noise, so hold rather than reset to null.
+    expect(
+      estimator.update(11, { now: 1600, stage: "text_model" }),
+    ).toBeCloseTo(10.07, 2);
+  });
+
+  it("restarts on a large regression within a stage while holding the ETA", () => {
+    const estimator = new ProgressEstimator(0);
+    expect(estimator.update(50, { now: 10000, stage: "load" })).toBeCloseTo(10);
+    expect(estimator.update(20, { now: 11000, stage: "load" })).toBeCloseTo(9);
     // From 20% at 11s to 30% at 13s: 70% remaining at that rate => 14s.
-    expect(estimator.update(30, 13000)).toBeCloseTo(14);
+    expect(estimator.update(30, { now: 13000, stage: "load" })).toBeCloseTo(14);
+  });
+
+  it("returns null once at a stage change, then a fresh estimate", () => {
+    const estimator = new ProgressEstimator(0);
+    expect(
+      estimator.update(50, { now: 1000, stage: "text_model" }),
+    ).toBeCloseTo(1);
+    expect(estimator.update(100, { now: 2000, stage: "text_model" })).toBe(0);
+    expect(estimator.update(0, { now: 2200, stage: "spec_model" })).toBeNull();
+    expect(
+      estimator.update(20, { now: 3200, stage: "spec_model" }),
+    ).toBeCloseTo(4);
+  });
+
+  it("only shows the placeholder at stage starts during a realistic load", () => {
+    const estimator = new ProgressEstimator(0);
+    const samples: [number, number, string][] = [
+      [200, 5, "downloading"],
+      [400, 10, "downloading"],
+      [600, 10, "downloading"], // duplicate
+      [800, 15, "downloading"],
+      [1000, 0, "text_model"],
+      [1200, 17, "text_model"],
+      [1400, 0, "spec_model"],
+      [1600, 20, "spec_model"],
+      [1800, 0, "mmproj_model"],
+      [2000, 50, "mmproj_model"],
+    ];
+    const etas = samples.map(([now, percentage, stage]) =>
+      estimator.update(percentage, { now, stage }),
+    );
+
+    const nullIndexes = etas.flatMap((eta, index) =>
+      eta === null ? [index] : [],
+    );
+    expect(nullIndexes).toEqual([4, 6, 8]); // only the three stage changes
+    for (const index of [5, 7, 9]) expect(etas[index]).not.toBeNull();
   });
 
   it("reports zero at completion", () => {

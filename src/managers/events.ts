@@ -405,7 +405,7 @@ export class EventManager {
           (percentage, stage) => {
             if (stopped) return;
             stopHeartbeat();
-            const eta = estimator.update(percentage);
+            const eta = estimator.update(percentage, { stage });
             ctx.ui.notify(
               loadingModelProgress(model.name, percentage, stage, eta),
               "info",
