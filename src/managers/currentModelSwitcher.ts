@@ -25,6 +25,10 @@ interface Candidate {
   /** Loading/downloading candidates beat already loaded ones. */
   loading: boolean;
   status: ModelStatus;
+  /** Underlying source (e.g. --hf-repo) shared by plain and alias presets. */
+  source: string;
+  /** Whether the entry is an alias preset rather than the plain model id. */
+  alias: boolean;
 }
 
 /** Statuses that make a model eligible for `/models current`. */
@@ -137,26 +141,59 @@ export class CurrentModelSwitcher {
         if (!model) continue;
 
         const loading = LOADING_STATUSES.has(status);
+        const source = this.modelSource(entry.status?.args);
         const candidate: Candidate = {
           model,
           server,
           loading,
           status: status as ModelStatus,
+          source: source ?? entry.id,
+          alias: Boolean(source && source !== entry.id),
         };
 
-        // Loading wins over loaded; same-category ties go to the last
-        // candidate seen (scan-order proxy for "newest").
-        if (
-          !selected ||
-          (candidate.loading && !selected.loading) ||
-          candidate.loading === selected.loading
-        ) {
+        if (!selected || this.isBetter(candidate, selected))
           selected = candidate;
-        }
       }
     }
 
     return selected;
+  }
+
+  /**
+   * Extracts the underlying model source from a preset's rendered args.
+   * llama.cpp aliases a preset by giving it a different `--alias` while the
+   * `--hf-repo`/`--model` value stays the same as the plain model id.
+   */
+  private modelSource(args: string[] | undefined): string | undefined {
+    if (!args) return undefined;
+    for (let i = 0; i < args.length - 1; i++) {
+      const arg = args[i];
+      if (arg !== "--hf-repo" && arg !== "--model" && arg !== "--model-path") {
+        continue;
+      }
+      const value = args[i + 1];
+      if (value && !value.startsWith("-")) return value;
+    }
+    return undefined;
+  }
+
+  /** Returns true when `candidate` should replace `current` as the selection. */
+  private isBetter(candidate: Candidate, current: Candidate): boolean {
+    // Loading/downloading models beat already loaded ones.
+    if (candidate.loading !== current.loading) return candidate.loading;
+
+    // Within the same category, prefer the alias preset over the plain model
+    // id when both describe the same underlying model. This avoids selecting
+    // the plain `AtomicChat/...` entry when its `hy4-flash` alias is active.
+    if (
+      candidate.source === current.source &&
+      candidate.alias !== current.alias
+    ) {
+      return candidate.alias;
+    }
+
+    // Otherwise the last candidate seen wins (scan-order "newest" proxy).
+    return true;
   }
 
   /** Matches a `/v1/models` entry back to the local model it describes. */

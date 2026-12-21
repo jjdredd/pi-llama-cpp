@@ -44,6 +44,7 @@ const createStubServerManager = (servers: Server[]): ServerManager =>
     getServer: (model: Model) =>
       servers.find((s) => s.models.some((m) => m.id === model.id)),
     update: vi.fn(async () => {}),
+    refreshProvider: vi.fn(async () => {}),
   }) as Partial<ServerManager> as ServerManager;
 
 const createEventManager = (...servers: Server[]) =>
@@ -620,6 +621,36 @@ describe("EventManager.loadWithFeedback", () => {
       "model-a",
     );
     expect(mockPi.setModel).toHaveBeenCalledWith(findModel);
+  });
+
+  it("refreshes the provider config before switching to the loaded model", async () => {
+    vi.mocked(settingsStub.resolveAutoloadOnMessage).mockResolvedValue(true);
+
+    const server = createTestServer(defaultBaseUrl(), [
+      createMockModel("model-a", {
+        getStatus: vi.fn().mockResolvedValue(Status.UNLOADED),
+        load: vi.fn().mockResolvedValue(undefined),
+      }),
+    ]);
+    const stubManager = createStubServerManager([server]);
+    const manager = new EventManager(
+      stubManager,
+      settingsStub,
+      inflightTracker,
+      completionTracker,
+    );
+    const ctx = {
+      ui: { notify: vi.fn(), setStatus: vi.fn() },
+      modelRegistry: { find: vi.fn().mockReturnValue({ id: "pi-model-id" }) },
+    } as unknown as ExtensionContext;
+
+    await manager.loadWithFeedback(server.models[0], ctx, mockPi);
+
+    expect(stubManager.refreshProvider).toHaveBeenCalledWith(server, mockPi);
+    expect(mockPi.setModel).toHaveBeenCalledWith({ id: "pi-model-id" });
+    expect(
+      vi.mocked(stubManager.refreshProvider).mock.invocationCallOrder[0],
+    ).toBeLessThan(vi.mocked(mockPi.setModel).mock.invocationCallOrder[0]);
   });
 });
 

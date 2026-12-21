@@ -447,6 +447,17 @@ export class EventManager {
         if (stopped) return;
         ctx.ui.notify(modelReady(model.name), "info");
 
+        // Re-register the provider with the freshly loaded config before
+        // switching. Otherwise Pi clamps the thinking level against the
+        // pre-load capabilities (often just `off`) and later sends an
+        // unsupported level to llama.cpp.
+        try {
+          const target = this.serverManager.getServer(model) ?? model.server;
+          await this.serverManager.refreshProvider(target, pi);
+        } catch (err) {
+          ctx.ui.notify(errorMessage(err), "error");
+        }
+
         // Switch the loaded model in Pi's registry
         const { serverId } = model;
         const piModel = ctx.modelRegistry.find(serverId, model.id);

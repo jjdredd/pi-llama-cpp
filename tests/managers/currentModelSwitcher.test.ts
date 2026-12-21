@@ -18,6 +18,7 @@ interface Entry {
   id: string;
   status: string;
   aliases?: string[];
+  args?: string[];
 }
 
 const makeModel = (id: string, aliases: string[] = []): Model =>
@@ -29,10 +30,10 @@ const makeServer = (providerId: string, entries: Entry[], models: Model[]) =>
     models,
     fetchModels: vi.fn(async () => ({
       object: "list",
-      data: entries.map(({ id, status, aliases }) => ({
+      data: entries.map(({ id, status, aliases, args }) => ({
         id,
         aliases,
-        status: { value: status, args: [], preset: "" },
+        status: { value: status, args: args ?? [], preset: "" },
       })),
     })),
   }) as unknown as Server;
@@ -137,6 +138,50 @@ describe("CurrentModelSwitcher", () => {
     await switcher.switchToCurrent(ctx, pi);
 
     expect(pi.setModel).toHaveBeenCalledWith(piModels[model.id]);
+  });
+
+  it("prefers an alias preset over the plain model id within the same status", async () => {
+    const plain = makeModel("AtomicChat/Hy4-flash-GGUF:IQ2_XXS");
+    const alias = makeModel("hy4-flash");
+    addServer(
+      "provider-a",
+      [
+        {
+          id: alias.id,
+          status: "loaded",
+          args: ["--alias", "hy4-flash", "--hf-repo", plain.id],
+        },
+        { id: plain.id, status: "loaded", args: ["--hf-repo", plain.id] },
+      ],
+      [alias, plain],
+    );
+    useModel(alias, plain);
+
+    await switcher.switchToCurrent(ctx, pi);
+
+    expect(pi.setModel).toHaveBeenCalledWith(piModels[alias.id]);
+  });
+
+  it("still lets a real loading plain model beat a loaded alias", async () => {
+    const plain = makeModel("AtomicChat/Hy4-flash-GGUF:IQ2_XXS");
+    const alias = makeModel("hy4-flash");
+    addServer(
+      "provider-a",
+      [
+        {
+          id: alias.id,
+          status: "loaded",
+          args: ["--alias", "hy4-flash", "--hf-repo", plain.id],
+        },
+        { id: plain.id, status: "loading", args: ["--hf-repo", plain.id] },
+      ],
+      [alias, plain],
+    );
+    useModel(alias, plain);
+
+    await switcher.switchToCurrent(ctx, pi);
+
+    expect(pi.setModel).toHaveBeenCalledWith(piModels[plain.id]);
   });
 
   it("notifies and does nothing when no model is loading or loaded", async () => {

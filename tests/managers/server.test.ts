@@ -907,4 +907,26 @@ describe("initialize", () => {
       expect(mockPi.unregisterProvider).not.toHaveBeenCalled();
     });
   });
+
+  it("refreshProvider re-initializes and re-registers a single server", async () => {
+    const server = createMockServer({
+      options: { baseUrl: "http://127.0.0.1:9931" },
+    });
+    const initialize = vi
+      .spyOn(server, "initialize")
+      .mockResolvedValue(undefined);
+    const takeWarnings = vi.spyOn(server, "takeWarnings").mockReturnValue([]);
+    const manager = new ServerManager(
+      settingsStub,
+      createSeededServerFactory({}),
+    );
+    await manager.refreshProvider(server, mockPi);
+
+    expect(initialize).toHaveBeenCalledOnce();
+    expect(takeWarnings).toHaveBeenCalledOnce();
+    expect(mockPi.registerProvider).toHaveBeenCalledWith(
+      server.providerId,
+      expect.objectContaining({ apiKey: server.apiKey }),
+    );
+  });
 });

@@ -134,6 +134,17 @@ export class ServerManager {
   }
 
   /**
+   * Re-fetches a single server's config and re-registers its provider.
+   * Used after a load completes so Pi clamps the thinking level against the
+   * freshly reported capabilities before switching to the model.
+   */
+  async refreshProvider(server: Server, pi: ExtensionAPI): Promise<void> {
+    await server.initialize();
+    server.takeWarnings();
+    await this.registerProvider(server, pi);
+  }
+
+  /**
    * Initializes the server and registers the corresponding Pi provider.
    *
    * @param server The server
