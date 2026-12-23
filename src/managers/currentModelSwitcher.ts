@@ -76,6 +76,16 @@ export class CurrentModelSwitcher {
       return;
     }
 
+    // A loading model's capabilities can still be in flux. Re-register this
+    // server right before the switch so Pi clamps the thinking level against
+    // the config we just scanned (the same refresh the load path performs
+    // once the model is ready).
+    try {
+      await this.serverManager.refreshProvider?.(candidate.server, pi);
+    } catch (err) {
+      ctx.ui.notify(errorMessage(err), "error");
+    }
+
     const piModel = ctx.modelRegistry.find(
       candidate.server.providerId,
       candidate.model.id,
@@ -114,6 +124,21 @@ export class CurrentModelSwitcher {
         thinkingLevelAdjusted(candidate.model.name, before, after),
         "info",
       );
+    }
+
+    if (candidate.loading) {
+      // The internal switch suppresses model_select auto-load, so nothing
+      // would otherwise attach progress feedback here. Reuse the load path
+      // to show the progress bar and to re-clamp the thinking level once the
+      // model finishes loading.
+      void Promise.resolve(
+        this.eventManager.loadWithFeedback?.(candidate.model, ctx, pi),
+      ).then(() => {
+        // Pi's post-load switch falls back to the (possibly clamped) current
+        // level when no default is set. Re-apply the pre-switch level so it
+        // gets clamped against the freshly registered capabilities.
+        pi.setThinkingLevel?.(before);
+      });
     }
   }
 

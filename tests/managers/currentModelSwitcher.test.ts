@@ -42,6 +42,7 @@ const makeEventManager = () =>
   ({
     suppressModelSelectOnce: vi.fn(),
     clearModelSelectSuppression: vi.fn(),
+    loadWithFeedback: vi.fn(),
   }) as unknown as EventManager;
 
 describe("CurrentModelSwitcher", () => {
@@ -59,6 +60,7 @@ describe("CurrentModelSwitcher", () => {
     manager = {
       servers,
       update: vi.fn(async () => {}),
+      refreshProvider: vi.fn(async () => {}),
     } as unknown as ServerManager;
     events = makeEventManager();
     switcher = new CurrentModelSwitcher(manager, events);
@@ -110,6 +112,57 @@ describe("CurrentModelSwitcher", () => {
     await switcher.switchToCurrent(ctx, pi);
 
     expect(pi.setModel).toHaveBeenCalledWith(piModels[downloading.id]);
+  });
+
+  it("refreshes the provider config before switching", async () => {
+    const loading = makeModel("loading-model");
+    const server = addServer(
+      "provider-b",
+      [{ id: loading.id, status: "loading" }],
+      [loading],
+    );
+    useModel(loading);
+
+    await switcher.switchToCurrent(ctx, pi);
+
+    expect(manager.refreshProvider).toHaveBeenCalledWith(server, pi);
+    expect(
+      vi.mocked(manager.refreshProvider).mock.invocationCallOrder[0],
+    ).toBeLessThan(vi.mocked(pi.setModel).mock.invocationCallOrder[0]);
+  });
+
+  it("attaches progress feedback when the current model is loading", async () => {
+    const loading = makeModel("loading-model");
+    addServer("provider-a", [{ id: loading.id, status: "loading" }], [loading]);
+    useModel(loading);
+
+    await switcher.switchToCurrent(ctx, pi);
+
+    expect(events.loadWithFeedback).toHaveBeenCalledWith(loading, ctx, pi);
+  });
+
+  it("attaches progress feedback for a downloading model", async () => {
+    const downloading = makeModel("downloading-model");
+    addServer(
+      "provider-a",
+      [{ id: downloading.id, status: "downloading" }],
+      [downloading],
+    );
+    useModel(downloading);
+
+    await switcher.switchToCurrent(ctx, pi);
+
+    expect(events.loadWithFeedback).toHaveBeenCalledWith(downloading, ctx, pi);
+  });
+
+  it("does not attach feedback for an already loaded model", async () => {
+    const loaded = makeModel("loaded-model");
+    addServer("provider-a", [{ id: loaded.id, status: "loaded" }], [loaded]);
+    useModel(loaded);
+
+    await switcher.switchToCurrent(ctx, pi);
+
+    expect(events.loadWithFeedback).not.toHaveBeenCalled();
   });
 
   it("lets the last same-category candidate win", async () => {

@@ -710,7 +710,7 @@ You can disable this behavior by setting `reactToModelSelect` to `false` in `lla
 
 `/models current` rescans configured servers, polls their `/v1/models` status, and switches Pi to a model that is `loading`, `downloading`, `loaded`, or `sleeping`. A loading model wins over an already loaded one; within the same category, the last model found wins (llama.cpp does not expose a load timestamp, so scan order is the closest proxy for "newest"). If no model matches, the command notifies you and does nothing.
 
-Pi clamps your thinking level to what the new model supports; the extension only notifies you if the level changes. The internally triggered switch does not re-run the `model_select` auto-load, and the command works without SSE.
+Pi clamps your thinking level to what the new model supports; the extension only notifies you if the level changes. The internally triggered switch does not re-run the `model_select` auto-load, and the command works without SSE. When the current model is still loading, the command also attaches load feedback: the progress bar is shown and the provider config (and thinking level) is refreshed again once the load finishes.
 
 > **Note:** If you switch sessions while a model load is in-flight, a confirmation dialog asks whether to switch anyway. Choosing "no" (or pressing Esc) keeps the current session; choosing "yes" proceeds and stops the in-flight load's progress notifications. Headless runs never prompt, so the switch proceeds without blocking. Use `/models` in the new session to verify the model status.
 
