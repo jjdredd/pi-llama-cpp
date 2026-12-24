@@ -1,6 +1,6 @@
 import type {
   ExtensionAPI,
-  ExtensionCommandContext,
+  ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import type { DataProperty } from "../interfaces/endpoints/models";
 import type { Model } from "../models/model";
@@ -61,11 +61,11 @@ export class CurrentModelSwitcher {
    * a category the last model encountered wins — llama.cpp does not expose
    * a load timestamp, so scan order is the closest available "newest wins".
    *
-   * @param ctx Pi command context
+   * @param ctx Pi extension context (command or session_start)
    * @param pi Pi extension API
    */
   async switchToCurrent(
-    ctx: ExtensionCommandContext,
+    ctx: ExtensionContext,
     pi: ExtensionAPI,
   ): Promise<void> {
     await this.serverManager.update(pi);

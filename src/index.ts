@@ -9,6 +9,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { PROVIDER_NAME } from "./constants";
 import { ModelSelectEvent } from "./interfaces/events";
+import { errorMessage } from "./ui/notifyMessages";
 import { CommandManager } from "./managers/command";
 import { EventManager } from "./managers/events";
 import { CurrentModelSwitcher } from "./managers/currentModelSwitcher";
@@ -56,6 +57,15 @@ export default async function (pi: ExtensionAPI) {
 
   // Events
   pi.on("session_start", (event: SessionStartEvent, ctx: ExtensionContext) => {
+    // Pi restores a session's saved model/level before this event, and a new
+    // or forked session has its own transcript. Re-apply whichever llama.cpp
+    // model is currently loading/loaded on startup and on every session
+    // change so the two never drift apart. Fire-and-forget: the server rescan
+    // must not delay session startup.
+    void currentModelSwitcher
+      .switchToCurrent(ctx, pi)
+      .catch((err) => ctx.ui.notify(errorMessage(err), "error"));
+
     if (event.reason !== "startup") return;
     for (const error of serverManager.getErrors())
       ctx.ui.notify(error, "error");

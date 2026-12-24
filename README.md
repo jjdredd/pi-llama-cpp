@@ -712,6 +712,8 @@ You can disable this behavior by setting `reactToModelSelect` to `false` in `lla
 
 Pi clamps your thinking level to what the new model supports; the extension only notifies you if the level changes. The internally triggered switch does not re-run the `model_select` auto-load, and the command works without SSE. When the current model is still loading, the command also attaches load feedback: the progress bar is shown and the provider config (and thinking level) is refreshed again once the load finishes.
 
+The same selection runs automatically on Pi startup and on every `session_start` (`startup`, `reload`, `new`, `resume`, `fork`). Pi restores a resumed session's saved model/level before this event, and new or forked sessions have their own transcript, so re-applying the current llama.cpp model prevents the two from drifting apart. The automatic switch is fire-and-forget: the server rescan does not delay session startup. In headless/RPC/print mode, an immediate first request can therefore race the switch; use `/models current` or wait for the switch if you need a hard guarantee before sending a message.
+
 > **Note:** If you switch sessions while a model load is in-flight, a confirmation dialog asks whether to switch anyway. Choosing "no" (or pressing Esc) keeps the current session; choosing "yes" proceeds and stops the in-flight load's progress notifications. Headless runs never prompt, so the switch proceeds without blocking. Use `/models` in the new session to verify the model status.
 
 ### Loading Models
